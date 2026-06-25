@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The four-pane machine namer</title>
+<style>
+  :root{--dark:#2a3b4d;--ink:#1b2733;--muted:#6b7785;--line:#d8dee5;--accent:#334b63;}
+  *{box-sizing:border-box;}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:#eef1f4;padding:28px 14px;}
+  .wrap{max-width:840px;margin:0 auto;background:#fff;border:1px solid var(--line);border-radius:14px;padding:26px 30px;}
+  h1{font-size:20px;font-weight:600;margin:0 0 4px;}
+  .sub{color:var(--muted);font-size:14px;margin:0 0 22px;}
+  .main{display:flex;gap:30px;flex-wrap:wrap;align-items:flex-start;}
+  .grid{display:grid;grid-template-columns:82px 82px;grid-template-rows:82px 82px;gap:8px;}
+  .pane{width:82px;height:82px;border:2px solid var(--ink);border-radius:6px;background:#fff;cursor:pointer;padding:4px;transition:background .08s;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;}
+  .pane.fill{background:var(--dark);}
+  .pane .dot{width:16px;height:16px;border-radius:50%;background:var(--ink);flex:none;}
+  .pane .lab{text-align:center;font-size:10px;line-height:1.15;color:#9aa6b2;pointer-events:none;}
+  .pane.fill .lab{color:#c9d3dc;}
+  .hint{font-size:12px;color:var(--muted);margin:12px 0 0;}
+  .readout{flex:1 1 330px;min-width:290px;}
+  .name{font-size:22px;font-weight:650;margin:0 0 6px;line-height:1.2;}
+  .alias{font-size:13px;color:var(--accent);font-weight:600;margin:0 0 10px;text-transform:uppercase;letter-spacing:.02em;}
+  .detail{font-size:14px;color:#37434f;margin:0 0 14px;line-height:1.55;}
+  .note{font-size:13px;color:#37434f;background:#f5f7f9;border:1px solid var(--line);border-radius:8px;padding:9px 10px;margin:0 0 14px;line-height:1.45;}
+  .panes-list{border-top:1px solid var(--line);padding-top:10px;}
+  .panes-list div{font-size:13px;color:#4a5560;margin:4px 0;font-variant-numeric:tabular-nums;}
+  .panes-list .gl{display:inline-block;width:78px;color:var(--muted);}
+  .panes-list .mk{display:inline-block;width:16px;text-align:center;color:var(--ink);}
+  .presets{margin-top:26px;display:flex;flex-wrap:wrap;gap:8px;}
+  .presets button{font-size:13px;padding:6px 13px;border:1px solid var(--line);border-radius:8px;background:#fff;cursor:pointer;}
+  .presets button:hover{background:#eef2f5;}
+  .legend{margin-top:20px;font-size:12px;color:var(--muted);line-height:1.6;border-top:1px solid var(--line);padding-top:14px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>The four-pane machine namer</h1>
+  <p class="sub">Click a pane to cycle: blank/open (may) &rarr; dot (must) &rarr; fill (cannot).</p>
+  <div class="main">
+    <div>
+      <div class="grid" id="grid"></div>
+      <p class="hint">launch on the left, landing on the right</p>
+    </div>
+    <div class="readout" id="readout"></div>
+  </div>
+  <div class="presets" id="presets"></div>
+  <p class="legend">The headline composes the whole machine: conversion-mode adjective plus market noun. Positive duties dominate only inside the top row: must-slice names a slicer unless must-combine is also set, and must-combine names a combiner unless must-slice is also set. Classical terms appear as aliases. The market readout tracks the customer/product channel; a full exchange couples that product machine to a parallel money machine. Calculus presets show the derivative as a condensing function, the indefinite integral as its backward slicer, and the derivative/integral cycle as a mulcher.</p>
+</div>
+<script>
+(function(){
+  var ORDER=['tl','tr','bl','br'];
+  var LABEL={tl:'fan-out',tr:'funnel-in',bl:'loose launch',br:'loose landing'};
+  var CYCLE={open:'must',must:'cannot',cannot:'open'};
+  var s={tl:'cannot',tr:'open',bl:'cannot',br:'open'};
+  var activePreset='Function';
+
+  var GLOSS={
+    tl:{open:'slicing open (may slice or channel)',must:'slicer (must slice / fan out)',cannot:'non-slicer (cannot slice; single-valued)'},
+    tr:{open:'combining open (may combine or channel)',must:'combiner (must combine / funnel in)',cannot:'non-combiner (cannot combine; single-source)'},
+    bl:{open:'customer side unstated',must:'commissary (some customers go without)',cannot:'bazaar (a product for every customer)'},
+    br:{open:'seller side unstated',must:'uncurated (dead stock on the shelf)',cannot:'curated (a customer for every product)'}
+  };
+
+  var PRESETS={
+    'Function':{tl:'cannot',tr:'open',bl:'cannot',br:'open'},
+    'Injection':{tl:'cannot',tr:'cannot',bl:'cannot',br:'open'},
+    'Surjection':{tl:'cannot',tr:'open',bl:'cannot',br:'cannot'},
+    'Bijection':{tl:'cannot',tr:'cannot',bl:'cannot',br:'cannot'},
+    'Non-slicer':{tl:'cannot',tr:'open',bl:'open',br:'open'},
+    'Non-combiner':{tl:'open',tr:'cannot',bl:'open',br:'open'},
+    'Slicer':{tl:'must',tr:'open',bl:'open',br:'open'},
+    'Combiner':{tl:'open',tr:'must',bl:'open',br:'open'},
+    'Conduit':{tl:'cannot',tr:'cannot',bl:'open',br:'open'},
+    'Multitool':{tl:'open',tr:'open',bl:'open',br:'open'},
+    'Mulcher':{tl:'must',tr:'must',bl:'open',br:'open'},
+    'Derivative D':{tl:'cannot',tr:'must',bl:'cannot',br:'open'},
+    'Indefinite integral':{tl:'must',tr:'cannot',bl:'cannot',br:'open'},
+    'Anchored integral':{tl:'cannot',tr:'cannot',bl:'cannot',br:'cannot'},
+    'Derivative + integral loop':{tl:'must',tr:'must',bl:'cannot',br:'open'},
+    'Definite integral':{tl:'cannot',tr:'must',bl:'cannot',br:'open'},
+    'Slicing curated commissary':{tl:'must',tr:'cannot',bl:'must',br:'cannot'},
+    'Non-slicing big-box':{tl:'cannot',tr:'open',bl:'cannot',br:'must'},
+    'Curated bazaar':{tl:'open',tr:'open',bl:'cannot',br:'cannot'},
+    'Curated commissary':{tl:'open',tr:'open',bl:'must',br:'cannot'},
+    'Rummage sale':{tl:'open',tr:'open',bl:'must',br:'must'},
+    'Peano successor S':{tl:'cannot',tr:'cannot',bl:'cannot',br:'open'},
+    'Compact successor S':{tl:'cannot',tr:'cannot',bl:'cannot',br:'cannot'}
+  };
+
+  var PRESET_NOTE={
+    'Function':'A function is the non-slicing bazaar: every input is used and no input splits, while combining and output coverage remain open.',
+    'Derivative D':'Calculus reading: the derivative is a condensing function. D(F+C)=D(F), so the forward pass combines a family into one rate-pattern.',
+    'Indefinite integral':'Calculus reading: the indefinite integral is the backward slicer. One derivative-pattern opens into the family F+C until a branch is selected.',
+    'Anchored integral':'Calculus reading: adding a basepoint, boundary value, or normalization selects the branch, turning the backward slicer into a conduit curated bazaar on the chosen branch.',
+    'Derivative + integral loop':'Calculus reading: the round trip is the calculus version of a mulcher. One pass combines what the other must slice; exact recovery needs seed or boundary data.',
+    'Definite integral':'Calculus reading: the definite integral is a different condenser, crushing a whole function-shape over an interval into one accumulated total.',
+    'Peano successor S':'Open-ladder chart: same panes as injection/conduit bazaar. The seed has no pre-image, so output coverage stays open.',
+    'Compact successor S':'Closed-scale chart: same panes as bijection/conduit curated bazaar. Every finite scale point has both predecessor and successor.'
+  };
+
+  function titleCase(str){
+    return str.replace(/\b\w/g,function(c){return c.toUpperCase();});
+  }
+
+  function topTerms(s){
+    var exact=[s.tl==='open'?'slice open':(s.tl==='must'?'must slice':'cannot slice'),
+               s.tr==='open'?'combine open':(s.tr==='must'?'must combine':'cannot combine')].join('; ');
+    if(s.tl==='must'&&s.tr==='must')return {noun:'mulcher',adj:'mulching',detail:'mulcher ('+exact+')'};
+    if(s.tl==='must')return {noun:'slicer',adj:'slicing',detail:'slicer ('+exact+')'};
+    if(s.tr==='must')return {noun:'combiner',adj:'combining',detail:'combiner ('+exact+')'};
+    if(s.tl==='cannot'&&s.tr==='cannot')return {noun:'conduit',adj:'conduit',detail:'conduit ('+exact+')'};
+    if(s.tl==='cannot')return {noun:'non-slicer',adj:'non-slicing',detail:'non-slicer ('+exact+')'};
+    if(s.tr==='cannot')return {noun:'non-combiner',adj:'non-combining',detail:'non-combiner ('+exact+')'};
+    return {noun:'multitool',adj:'multitool',detail:'multitool ('+exact+')'};
+  }
+
+  function marketTerms(s){
+    var k=s.bl+'|'+s.br;
+    var table={
+      'cannot|cannot':{name:'curated bazaar',detail:'ideal store: product for all, customer for all'},
+      'cannot|must':{name:'uncurated bazaar',detail:'big-box store: serves all, dead stock remains'},
+      'must|cannot':{name:'curated commissary',detail:'boutique: some go without, everything sells'},
+      'must|must':{name:'rummage sale',detail:'some go without, leftovers unsold'},
+      'cannot|open':{name:'bazaar',detail:'a product for every customer'},
+      'must|open':{name:'commissary',detail:'some customers go without'},
+      'open|cannot':{name:'curated market',detail:'a customer for every product'},
+      'open|must':{name:'uncurated market',detail:'dead stock on the shelf'},
+      'open|open':{name:'',detail:'market side unstated'}
+    };
+    return table[k];
+  }
+
+  function classicalAlias(s){
+    var fnb=s.tl==='cannot'&&s.bl==='cannot';
+    if(fnb&&s.tr==='open'&&s.br==='open')return 'function';
+    if(fnb&&s.tr==='cannot'&&s.br==='open')return 'injection';
+    if(fnb&&s.tr==='open'&&s.br==='cannot')return 'surjection';
+    if(fnb&&s.tr==='cannot'&&s.br==='cannot')return 'bijection';
+    return null;
+  }
+
+  function name(s){
+    var top=topTerms(s), market=marketTerms(s), alias=classicalAlias(s);
+    var head=market.name ? top.adj+' '+market.name : top.noun;
+    var detail='top: '+top.detail+' &middot; market: '+market.detail;
+    return {head:titleCase(head),alias:alias,detail:detail};
+  }
+
+  function paneInner(st){
+    if(st==='must')return '<span class="dot"></span>';
+    return '';
+  }
+
+  function render(){
+    var grid=document.getElementById('grid');grid.innerHTML='';
+    ORDER.forEach(function(k){
+      var b=document.createElement('button');
+      b.className='pane'+(s[k]==='cannot'?' fill':'');
+      b.innerHTML=paneInner(s[k])+'<span class="lab">'+LABEL[k]+'</span>';
+      b.onclick=function(){activePreset=null;s[k]=CYCLE[s[k]];render();};
+      grid.appendChild(b);
+    });
+    var r=name(s),ro=document.getElementById('readout');
+    var h='<p class="name">'+r.head+'</p>';
+    if(r.alias)h+='<p class="alias">classical alias: '+r.alias+'</p>';
+    h+='<p class="detail">'+r.detail+'</p>';
+    if(activePreset&&PRESET_NOTE[activePreset])h+='<p class="note">'+PRESET_NOTE[activePreset]+'</p>';
+    h+='<div class="panes-list">';
+    ORDER.forEach(function(k){
+      var mk=s[k]==='open'?'&#9675;':(s[k]==='must'?'&#9679;':'&#9632;');
+      h+='<div><span class="mk">'+mk+'</span><span class="gl">'+LABEL[k]+'</span>'+GLOSS[k][s[k]]+'</div>';
+    });
+    h+='</div>';
+    ro.innerHTML=h;
+  }
+
+  var pc=document.getElementById('presets');
+  Object.keys(PRESETS).forEach(function(n){
+    var b=document.createElement('button');b.textContent=n;
+    b.onclick=function(){var p=PRESETS[n];activePreset=n;s={tl:p.tl,tr:p.tr,bl:p.bl,br:p.br};render();};
+    pc.appendChild(b);
+  });
+  render();
+})();
+</script>
+</body>
+</html>
